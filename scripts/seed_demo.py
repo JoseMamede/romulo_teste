@@ -6,7 +6,8 @@ Uso (na raiz do projeto, depois de aplicar supabase/schema.sql):
     python scripts/seed_demo.py --senha MinhaSenha123
     python scripts/seed_demo.py --remover       # apaga as contas de demonstração
 
-Usa a SUPABASE_SECRET_KEY do .env (ignora o RLS). Nunca rode em produção com dados reais.
+Usa a SUPABASE_SECRET_KEY do arquivo do ambiente selecionado (ignora o RLS).
+Em Production, exige --allow-production-writes.
 As contas criadas usam e-mails @demo.feitonoserido.local e já vêm confirmadas.
 """
 
@@ -20,13 +21,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from dotenv import load_dotenv  # noqa: E402
-
-load_dotenv(ROOT / ".env")
-
 from supabase import ClientOptions, create_client  # noqa: E402
 
-from config import Config  # noqa: E402
+from config import (  # noqa: E402
+    EnvironmentConfig,
+    EnvironmentConfigurationError,
+    load_environment_config,
+    require_production_write_authorization,
+)
 from core.helpers import unique_slug  # noqa: E402
 
 DOMAIN = "demo.feitonoserido.local"
@@ -88,12 +90,20 @@ ARTISANS = [
 ]
 
 
-def service():
-    if not Config.SUPABASE_URL or not Config.SUPABASE_SECRET_KEY:
-        sys.exit("Defina SUPABASE_URL e SUPABASE_SECRET_KEY no .env.")
+def service(
+    settings: EnvironmentConfig,
+    *,
+    allow_production_writes: bool = False,
+):
+    require_production_write_authorization(
+        settings["APP_ENV"],
+        authorized=allow_production_writes,
+    )
+    if not settings["SUPABASE_URL"] or not settings["SUPABASE_SECRET_KEY"]:
+        sys.exit("Defina SUPABASE_URL e SUPABASE_SECRET_KEY no arquivo de ambiente selecionado.")
     return create_client(
-        Config.SUPABASE_URL,
-        Config.SUPABASE_SECRET_KEY,
+        settings["SUPABASE_URL"],
+        settings["SUPABASE_SECRET_KEY"],
         options=ClientOptions(auto_refresh_token=False, persist_session=False),
     )
 
@@ -176,8 +186,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--senha", help="senha das contas de demonstração (padrão: gerada aleatoriamente)")
     parser.add_argument("--remover", action="store_true", help="remove as contas de demonstração e seus produtos")
+    parser.add_argument(
+        "--allow-production-writes",
+        action="store_true",
+        help="autoriza explicitamente escritas administrativas em Production",
+    )
     args = parser.parse_args()
-    client = service()
+    try:
+        settings = load_environment_config()
+        client = service(settings, allow_production_writes=args.allow_production_writes)
+    except (EnvironmentConfigurationError, PermissionError) as error:
+        parser.error(str(error))
     if args.remover:
         remove(client)
     else:

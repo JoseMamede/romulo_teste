@@ -40,25 +40,63 @@ Além de seu propósito comercial, o projeto é desenvolvido como atividade aval
 python -m venv .venv
 # Windows: .venv\Scripts\activate   |   Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env      # preencha com as chaves do seu projeto Supabase
-python app.py             # abre em http://127.0.0.1:5000
+```
+
+Preencha localmente `.env.staging` e `.env.production` com as variáveis indicadas em
+`.env.example`. Esses arquivos não devem ser commitados. `APP_ENV` precisa ser definido
+no processo **antes** de iniciar Python; nenhum arquivo `.env` escolhe o próprio ambiente.
+
+No PowerShell, para desenvolvimento local:
+
+```powershell
+$env:APP_ENV = "staging"
+python app.py
+```
+
+Ou, usando o Flask CLI (desativa o carregamento automático de `.env` pelo CLI):
+
+```powershell
+$env:APP_ENV = "staging"
+$env:FLASK_SKIP_DOTENV = "1"
+flask --app 'app:create_app()' run
+```
+
+Production requer seleção explícita:
+
+```powershell
+$env:APP_ENV = "production"
+$env:FLASK_SKIP_DOTENV = "1"
+flask --app 'app:create_app()' run
 ```
 
 ### 4. Dados de demonstração (opcional)
 
-```bash
-python scripts/seed_demo.py              # cria 3 lojas, 9 produtos e uma compradora
-python scripts/seed_demo.py --remover    # remove tudo que foi criado pelo script
+```powershell
+$env:APP_ENV = "staging"
+python scripts/seed_demo.py
+python scripts/seed_demo.py --remover
 ```
 
 As contas de demonstração usam e-mails `@demo.feitonoserido.local`; a senha é exibida ao final do script.
+Os scripts administrativos usam o mesmo ambiente selecionado. Em Production, ambos exigem
+a opção adicional `--allow-production-writes`; use-a somente com autorização operacional explícita.
+
+Para redefinir interativamente a senha da compradora fictícia, somente em Staging:
+
+```powershell
+$env:APP_ENV = "staging"
+python scripts/reset_demo_buyer_password.py
+```
+
+O script pede a senha sem exibi-la e requer a chave administrativa configurada exclusivamente
+em `.env.staging`.
 
 ### 5. Testes automatizados
 
 ```bash
 pip install -r tests/requirements.txt
-pytest                                   # roda todos os testes
-pytest --cov=core --cov=routes --cov=app # com relatório de cobertura
+python -m pytest                         # roda todos os testes
+python -m pytest --cov=core --cov=routes --cov=app
 ```
 
 Os testes não acessam o Supabase real: o `tests/conftest.py` bloqueia qualquer conexão e usa dados simulados.
@@ -66,8 +104,8 @@ Os testes não acessam o Supabase real: o `tests/conftest.py` bloqueia qualquer 
 ### Estrutura de pastas
 
 ```text
-app.py              # cria a aplicação Flask, filtros de template e tratamento de erros
-config.py           # configuração lida do .env
+app.py              # factory Flask, filtros de template e tratamento de erros
+config.py           # seleção explícita entre .env.staging e .env.production
 core/               # serviços: Supabase, sessão/login, carrinho, catálogo, utilitários, ícones
 routes/             # rotas: public (vitrine), shop (carrinho/checkout), account (conta), painel (artesã)
 templates/          # páginas Jinja (base.html + macros.html + uma pasta por área)

@@ -1,22 +1,17 @@
 """
 Feito no Seridó — vitrine virtual de artesanato de Picuí e do Seridó paraibano.
 
-Execução local:  python app.py   (ou: flask --app app run --debug)
+Execução local:  APP_ENV=staging python app.py
+                 flask --app "app:create_app()" run
 """
 
 from datetime import datetime
-from pathlib import Path
-
-from dotenv import load_dotenv
-
-BASE_DIR = Path(__file__).resolve().parent
-load_dotenv(BASE_DIR / ".env")
 
 from flask import Flask, flash, redirect, render_template, request  # noqa: E402
 from flask_wtf.csrf import CSRFError, CSRFProtect  # noqa: E402
 from postgrest.exceptions import APIError  # noqa: E402
 
-from config import Config  # noqa: E402
+from config import Config, load_environment_config  # noqa: E402
 from core import cart, helpers  # noqa: E402
 from core.auth import current_user, refresh_if_needed  # noqa: E402
 from core.icons import icon  # noqa: E402
@@ -26,14 +21,19 @@ from routes import register_blueprints  # noqa: E402
 csrf = CSRFProtect()
 
 
-def create_app(config_class: type = Config) -> Flask:
+def create_app(config_class: type | None = None) -> Flask:
     app = Flask(__name__)
-    app.config.from_object(config_class)
+    if config_class is None:
+        app.config.from_object(Config)
+        app.config.from_mapping(load_environment_config())
+    else:
+        app.config.from_object(config_class)
     csrf.init_app(app)
 
     if app.config.get("SECRET_KEY_IS_EPHEMERAL"):
         app.logger.warning(
-            "FLASK_SECRET_KEY não definida no .env: as sessões serão perdidas a cada reinício."
+            "FLASK_SECRET_KEY não definida no arquivo de ambiente selecionado; "
+            "as sessões serão perdidas a cada reinício."
         )
 
     register_blueprints(app)
@@ -118,7 +118,6 @@ def _register_error_handlers(app: Flask) -> None:
         return render_template("errors/500.html"), 500
 
 
-app = create_app()
-
 if __name__ == "__main__":
-    app.run(debug=True)
+    application = create_app()
+    application.run(debug=application.config["APP_ENV"] == "staging")

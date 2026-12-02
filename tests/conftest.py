@@ -25,6 +25,7 @@ def forbid_real_supabase(monkeypatch):
 def app():
     class TestConfig(Config):
         TESTING = True
+        APP_ENV = 'test'
         SECRET_KEY = 'somente-testes-chave-ficticia'
         SECRET_KEY_IS_EPHEMERAL = False
         SUPABASE_URL = ''
